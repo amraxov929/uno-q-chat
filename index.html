@@ -1,0 +1,540 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UNO Q // NEURAL CORE</title>
+<style>
+  :root { --bg:#04050b; --cy:#00f0ff; --mg:#ff2bd6; --yl:#fcee0a; --gr:#39ff9c; --tx:#cfeaf0; --dim:#5f8591;
+          --glass:rgba(5,12,22,.66); --line:rgba(0,240,255,.26);
+          --head:Bahnschrift,"Segoe UI Semibold","Arial Narrow",system-ui,sans-serif;
+          --mono:"Cascadia Mono",Consolas,"Courier New",monospace; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--tx); overflow:hidden; font:13.5px/1.55 var(--mono); }
+  #gl { position:fixed; inset:0; width:100%; height:100%; display:block; cursor:grab; touch-action:none; }
+  #gl:active { cursor:grabbing; }
+  #labels { position:fixed; inset:0; pointer-events:none; z-index:2; overflow:hidden; }
+  .lbl { position:absolute; left:0; top:0; font:600 10.5px var(--mono); letter-spacing:.08em; white-space:nowrap; color:var(--cy); text-shadow:0 0 6px currentColor; will-change:transform,opacity; }
+  .lbl span { display:block; transform:translate(9px,-24px); border-left:1px solid currentColor; padding:0 0 0 6px; }
+  .lbl.p { color:var(--mg); } .lbl.h { color:var(--yl); } .lbl.on span { font-size:12px; text-decoration:underline; }
+  .scan { position:fixed; inset:0; pointer-events:none; z-index:6; background:repeating-linear-gradient(0deg,rgba(0,240,255,.035) 0 1px,transparent 1px 3px); }
+  .vig { position:fixed; inset:0; pointer-events:none; z-index:5; background:radial-gradient(ellipse at 50% 45%,transparent 50%,rgba(0,0,0,.72)); }
+
+  #app { position:fixed; inset:0; z-index:4; display:grid; gap:14px; padding:14px; pointer-events:none;
+         grid-template-columns:272px 1fr minmax(390px,33vw); grid-template-rows:54px 1fr; }
+  .panel { pointer-events:auto; position:relative; background:var(--glass); backdrop-filter:blur(7px); -webkit-backdrop-filter:blur(7px);
+           border:1px solid rgba(0,240,255,.12); box-shadow:inset 0 0 40px rgba(0,240,255,.04), 0 0 30px rgba(0,0,0,.5); min-height:0; }
+  .panel::before { content:""; position:absolute; inset:-1px; pointer-events:none;
+    background:
+      linear-gradient(var(--cy),var(--cy)) top left/16px 2px no-repeat, linear-gradient(var(--cy),var(--cy)) top left/2px 16px no-repeat,
+      linear-gradient(var(--cy),var(--cy)) top right/16px 2px no-repeat, linear-gradient(var(--cy),var(--cy)) top right/2px 16px no-repeat,
+      linear-gradient(var(--mg),var(--mg)) bottom left/16px 2px no-repeat, linear-gradient(var(--mg),var(--mg)) bottom left/2px 16px no-repeat,
+      linear-gradient(var(--mg),var(--mg)) bottom right/16px 2px no-repeat, linear-gradient(var(--mg),var(--mg)) bottom right/2px 16px no-repeat; }
+  .ph { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:7px 12px; border-bottom:1px solid var(--line);
+        font:600 11px var(--head); letter-spacing:.22em; text-transform:uppercase; color:var(--cy); }
+  .ph .tag { font:600 10px var(--mono); letter-spacing:.1em; color:var(--yl); }
+  .ph.sub { border-top:1px solid var(--line); margin-top:4px; }
+
+  /* üst çubuk */
+  .top { grid-column:1/-1; display:flex; align-items:center; gap:16px; padding:0 16px; }
+  .logo { position:relative; font:700 20px var(--head); letter-spacing:.24em; color:#fff; text-shadow:0 0 14px var(--cy); white-space:nowrap; }
+  .logo::before,.logo::after { content:attr(data-t); position:absolute; inset:0; opacity:0; }
+  .logo::before { color:var(--mg); clip-path:inset(0 0 55% 0); animation:g1 4s infinite steps(1); }
+  .logo::after  { color:var(--cy); clip-path:inset(55% 0 0 0); animation:g2 4.6s infinite steps(1); }
+  @keyframes g1 { 0%,91%,96%,100%{opacity:0} 92%{opacity:1;transform:translate(3px,0)} 94%{opacity:1;transform:translate(-3px,0)} }
+  @keyframes g2 { 0%,87%,93%,100%{opacity:0} 88%{opacity:1;transform:translate(-3px,0)} 91%{opacity:1;transform:translate(2px,0)} }
+  .sub-logo { color:var(--dim); font-size:11px; letter-spacing:.18em; }
+  .top .sp { flex:1; }
+  .pill { display:flex; align-items:center; gap:7px; font:600 11px var(--head); letter-spacing:.16em; padding:4px 10px; border:1px solid var(--line); color:var(--gr); }
+  .pill i { width:8px; height:8px; border-radius:50%; background:currentColor; box-shadow:0 0 8px currentColor; animation:bl 1.4s infinite; }
+  .pill.off { color:#ff4d4d; }
+  @keyframes bl { 50% { opacity:.25; } }
+  #clock { font:600 14px var(--mono); color:var(--cy); letter-spacing:.1em; }
+  button, select { font:inherit; color:var(--tx); }
+  .btn { background:transparent; border:1px solid var(--line); color:var(--cy); padding:4px 10px; cursor:pointer; font:600 10.5px var(--head); letter-spacing:.16em; text-transform:uppercase; }
+  .btn:hover { background:rgba(0,240,255,.12); border-color:var(--cy); }
+
+  /* sol panel */
+  .side { grid-column:1; grid-row:2; display:flex; flex-direction:column; overflow:hidden; }
+  .sec { padding:10px 12px 8px; display:grid; gap:7px; }
+  .row { display:flex; justify-content:space-between; font-size:11px; color:var(--dim); letter-spacing:.12em; }
+  .row b { color:var(--tx); font-weight:600; letter-spacing:.04em; }
+  .seg { height:7px; position:relative; background:repeating-linear-gradient(90deg,rgba(0,240,255,.14) 0 6px,transparent 6px 8px); margin-top:-3px; }
+  .seg i { position:absolute; inset:0 auto 0 0; width:0; transition:width .7s; background:repeating-linear-gradient(90deg,var(--c,var(--cy)) 0 6px,transparent 6px 8px); filter:drop-shadow(0 0 4px var(--c,var(--cy))); }
+  .kv { display:flex; justify-content:space-between; font-size:11px; padding:1px 0; border-bottom:1px dashed rgba(0,240,255,.12); }
+  .kv span { color:var(--dim); letter-spacing:.12em; } .kv b { color:var(--yl); font-weight:600; }
+  .nodes { list-style:none; margin:0; padding:4px 6px; flex:1; overflow-y:auto; min-height:80px; }
+  .nodes li { display:grid; grid-template-columns:26px 1fr auto; gap:6px; align-items:center; padding:3px 6px; font-size:11px; cursor:pointer; border-left:2px solid transparent; }
+  .nodes li:hover, .nodes li.on { background:rgba(0,240,255,.09); border-left-color:var(--cy); }
+  .nodes .cc { color:var(--cy); font-weight:700; } .nodes li.p .cc { color:var(--mg); } .nodes li.h .cc { color:var(--yl); }
+  .nodes .co { color:var(--dim); font-size:10px; }
+  .logs { height:112px; overflow:hidden; padding:6px 12px; font-size:10.5px; color:var(--dim); display:flex; flex-direction:column-reverse; }
+  .logs div { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .logs b { color:var(--cy); font-weight:400; }
+
+  /* sohbet */
+  .chat { grid-column:3; grid-row:2; display:flex; flex-direction:column; }
+  .tools { display:flex; gap:8px; align-items:center; }
+  select { background:rgba(0,0,0,.4); border:1px solid var(--line); padding:3px 6px; font-size:11px; color:var(--cy); }
+  #log { flex:1; overflow-y:auto; padding:14px; display:flex; flex-direction:column; gap:12px; scrollbar-width:thin; scrollbar-color:var(--cy) transparent; }
+  .msg { padding:8px 12px 9px; border-left:2px solid var(--cy); background:rgba(0,240,255,.05); white-space:pre-wrap; word-wrap:break-word; animation:in .25s ease-out; }
+  .msg.me { border-left-color:var(--mg); background:rgba(255,43,214,.07); }
+  .msg.err { border-left-color:#ff4d4d; background:rgba(255,77,77,.08); }
+  .who { font:700 10px var(--head); letter-spacing:.24em; color:var(--cy); margin-bottom:2px; }
+  .me .who { color:var(--mg); } .err .who { color:#ff4d4d; }
+  .msg.live .txt::after { content:"▮"; color:var(--cy); margin-left:2px; animation:bl .9s steps(2) infinite; }
+  @keyframes in { from { opacity:0; transform:translateY(6px); } }
+  .stat { font-size:10px; color:var(--dim); letter-spacing:.12em; margin-top:-6px; padding-left:14px; }
+  .empty { margin:auto; text-align:center; color:var(--dim); }
+  .empty h2 { font:700 15px var(--head); letter-spacing:.3em; color:var(--cy); margin:0 0 6px; text-shadow:0 0 10px var(--cy); }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; margin-top:14px; }
+  .chip { background:transparent; border:1px solid var(--line); color:var(--tx); padding:5px 10px; cursor:pointer; font-size:11.5px; }
+  .chip:hover { border-color:var(--mg); color:var(--mg); }
+  form { display:flex; align-items:flex-end; gap:8px; padding:10px 12px; border-top:1px solid var(--line); }
+  .prompt { color:var(--cy); font-weight:700; padding-bottom:8px; }
+  textarea { flex:1; resize:none; max-height:130px; padding:7px 4px; background:transparent; color:var(--tx); border:0; border-bottom:1px solid var(--line); font:inherit; }
+  textarea:focus { outline:0; border-bottom-color:var(--cy); box-shadow:0 8px 14px -12px var(--cy); }
+  textarea::placeholder { color:#3d5962; }
+  .go,.micb { cursor:pointer; border:0; padding:8px 14px; font:700 11px var(--head); letter-spacing:.2em; text-transform:uppercase; }
+  .go { background:var(--cy); color:#001418; clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px); }
+  .go:hover { background:#7ffaff; }
+  .micb { background:transparent; border:1px solid var(--line); color:var(--cy); padding:7px 10px; font-size:14px; }
+  .micb:hover { border-color:var(--cy); }
+  .micb.on { background:rgba(255,43,214,.2); border-color:var(--mg); animation:pulse 1.3s infinite; }
+  @keyframes pulse { 50% { box-shadow:0 0 0 6px rgba(255,43,214,.22); } }
+
+  @media (max-width:900px) {
+    #app { grid-template-columns:1fr; grid-template-rows:48px 1fr; padding:8px; gap:8px; }
+    .side, .sub-logo, #clock { display:none; }
+    .chat { grid-column:1; background:rgba(5,12,22,.78); }
+  }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="labels"></div>
+<div class="vig"></div><div class="scan"></div>
+
+<div id="app">
+  <header class="panel top">
+    <div class="logo" data-t="UNO·Q">UNO·Q</div>
+    <div class="sub-logo">NEURAL CORE // YEREL YZ</div>
+    <div class="sp"></div>
+    <button class="btn" id="fx" type="button" title="3D efekt kalitesi">FX: YÜKSEK</button>
+    <div id="clock">--:--:--</div>
+    <div class="pill off" id="link"><i></i><span>BAĞLANIYOR</span></div>
+  </header>
+
+  <aside class="panel side">
+    <div class="ph"><span>▌ Sistem</span><span class="tag" id="kvState">BEKLEMEDE</span></div>
+    <div class="sec">
+      <div class="row">CPU<b id="vCpu">--</b></div><div class="seg"><i id="bCpu"></i></div>
+      <div class="row">RAM<b id="vRam">--</b></div><div class="seg"><i id="bRam"></i></div>
+      <div class="row">ISI<b id="vTemp">--</b></div><div class="seg"><i id="bTemp"></i></div>
+      <div class="row">DİSK<b id="vDisk">--</b></div><div class="seg"><i id="bDisk"></i></div>
+      <div class="kv"><span>MODEL</span><b id="kvModel">--</b></div>
+      <div class="kv"><span>HIZ</span><b id="kvSpeed">-- t/sn</b></div>
+      <div class="kv"><span>ÇALIŞMA</span><b id="kvUp">--</b></div>
+    </div>
+    <div class="ph sub"><span>▌ Düğümler</span><span class="tag" id="nodeCount">0</span></div>
+    <ul class="nodes" id="nodes"></ul>
+    <div class="ph sub"><span>▌ Kayıt</span></div>
+    <div class="logs" id="logs"></div>
+  </aside>
+
+  <section class="panel chat">
+    <div class="ph"><span>▌ Neural Link</span>
+      <span class="tools"><select id="model" title="Model"></select><button class="btn" id="clear" type="button">Sıfırla</button></span>
+    </div>
+    <div id="log">
+      <div class="empty" id="empty">
+        <h2>BAĞLANTI HAZIR</h2>
+        Her şey bu kartın içinde çalışır.<br>Bir komut yaz ya da 🎤 ile konuş.
+        <div class="chips">
+          <button class="chip" type="button">Kendini tanıt</button>
+          <button class="chip" type="button">Bana bir proje fikri ver</button>
+          <button class="chip" type="button">Siber güvenlik nedir?</button>
+        </div>
+      </div>
+    </div>
+    <form id="f">
+      <span class="prompt">&gt;_</span>
+      <textarea id="q" rows="1" placeholder="komut gir… (Enter gönderir)" autofocus></textarea>
+      <button class="micb" id="mic" type="button" title="Sesli sohbet modu">🎤</button>
+      <button class="go" id="send" type="submit">Gönder</button>
+    </form>
+  </section>
+</div>
+
+<script src="/three.min.js"></script>
+<script>
+/* ================= ORTAK VERİ ================= */
+const CITIES = [
+  { n:'İSTANBUL', c:'TR', lat:41.01, lon:28.97, h:1 },
+  { n:'TİFLİS',   c:'GE', lat:41.72, lon:44.79, p:1 },
+  { n:'TAŞKENT',  c:'UZ', lat:41.30, lon:69.24, p:1 },
+  { n:'BAKÜ',     c:'AZ', lat:40.41, lon:49.87 },
+  { n:'LONDRA',   c:'GB', lat:51.51, lon:-0.13 },
+  { n:'MOSKOVA',  c:'RU', lat:55.75, lon:37.62 },
+  { n:'KAHİRE',   c:'EG', lat:30.04, lon:31.24 },
+  { n:'DUBAİ',    c:'AE', lat:25.20, lon:55.27 },
+  { n:'NAIROBİ',  c:'KE', lat:-1.29, lon:36.82 },
+  { n:'SİNGAPUR', c:'SG', lat:1.35,  lon:103.82 },
+  { n:'TOKYO',    c:'JP', lat:35.68, lon:139.69 },
+  { n:'SİDNEY',   c:'AU', lat:-33.87,lon:151.21 },
+  { n:'NEW YORK', c:'US', lat:40.71, lon:-74.0 },
+  { n:'SÃO PAULO',c:'BR', lat:-23.55,lon:-46.63 },
+];
+
+/* ================= SOHBET + HUD ================= */
+const $ = id => document.getElementById(id);
+const log = $('log'), q = $('q'), send = $('send'), modelSel = $('model'), mic = $('mic'), f = $('f');
+const SYSTEM = "Sen Arduino UNO Q kartı üzerinde çalışan, siberpunk tarzı bir yapay zekâ asistansın. Her zaman Türkçe, kısa ve net cevap ver.";
+let history = [], ctrl = null, lastSpeed = null;
+let voice = false, rec = null, sbuf = '', pending = 0, streaming = false, heard = false;
+let focusCity = null;
+
+function getState() { if (streaming) return 'thinking'; if (pending > 0) return 'speaking'; if (voice && rec) return 'listening'; return 'idle'; }
+const STATE_TR = { idle:'BEKLEMEDE', thinking:'ÜRETİYOR', listening:'DİNLİYOR', speaking:'KONUŞUYOR' };
+
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]);
+function logLine(t) {
+  const d = document.createElement('div');
+  d.innerHTML = '<b>' + new Date().toLocaleTimeString('tr-TR') + '</b> ' + t;
+  const L = $('logs'); L.prepend(d); while (L.children.length > 9) L.lastChild.remove();
+}
+
+/* düğüm listesi */
+$('nodeCount').textContent = CITIES.length;
+CITIES.forEach((c, i) => {
+  const li = document.createElement('li'); li.className = (c.h ? 'h ' : '') + (c.p ? 'p' : ''); li.dataset.i = i;
+  li.innerHTML = `<span class="cc">${c.c}</span><span>${c.n}</span><span class="co">${Math.abs(c.lat).toFixed(1)}${c.lat >= 0 ? 'K' : 'G'} ${Math.abs(c.lon).toFixed(1)}${c.lon >= 0 ? 'D' : 'B'}</span>`;
+  li.onclick = () => { window.focusCityOnGlobe?.(i); logLine('ODAK → <b>' + c.n + '</b>'); };
+  $('nodes').appendChild(li);
+});
+
+/* canlı sistem verisi */
+function setBar(id, pct, txt, vid) {
+  const b = $(id); b.style.width = Math.max(2, Math.min(100, pct)) + '%';
+  b.style.setProperty('--c', pct > 88 ? '#ff4d4d' : pct > 70 ? 'var(--yl)' : 'var(--cy)');
+  $(vid).textContent = txt;
+}
+function fmtUp(s) { const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return (d ? d + 'g ' : '') + h + 's ' + m + 'dk'; }
+async function pollSys() {
+  try {
+    const s = await (await fetch('/api/sys', { cache: 'no-store' })).json();
+    if (s.cpu != null) setBar('bCpu', s.cpu, s.cpu.toFixed(0) + '%', 'vCpu');
+    if (s.mem_total) setBar('bRam', 100 * s.mem_used / s.mem_total, (s.mem_used / 1024).toFixed(1) + ' / ' + (s.mem_total / 1024).toFixed(1) + ' GB', 'vRam');
+    if (s.temp != null) setBar('bTemp', s.temp, s.temp.toFixed(0) + '°C', 'vTemp');
+    setBar('bDisk', 100 * s.disk_used / s.disk_total, s.disk_used + ' / ' + s.disk_total + ' GB', 'vDisk');
+    if (s.uptime != null) $('kvUp').textContent = fmtUp(s.uptime);
+    $('link').className = 'pill'; $('link').lastElementChild.textContent = 'KART BAĞLI';
+  } catch { $('link').className = 'pill off'; $('link').lastElementChild.textContent = 'BAĞLANTI YOK'; }
+}
+setInterval(pollSys, 2000); pollSys();
+setInterval(() => { $('clock').textContent = new Date().toLocaleTimeString('tr-TR'); $('kvState').textContent = STATE_TR[getState()]; }, 300);
+
+fetch('/api/tags').then(r => r.json()).then(d => {
+  (d.models || []).forEach(m => modelSel.add(new Option(m.name, m.name)));
+  $('kvModel').textContent = modelSel.value || '--'; logLine('MODEL <b>' + esc(modelSel.value || '?') + '</b> hazır');
+}).catch(() => { modelSel.add(new Option('gemma3:1b', 'gemma3:1b')); $('kvModel').textContent = 'gemma3:1b'; });
+modelSel.onchange = () => { $('kvModel').textContent = modelSel.value; };
+logLine('ÇEKİRDEK başlatıldı');
+
+/* mesajlar */
+function add(cls, text, who) {
+  $('empty')?.remove();
+  const d = document.createElement('div'); d.className = 'msg ' + cls;
+  d.innerHTML = '<div class="who"></div><span class="txt"></span>';
+  d.firstChild.textContent = who; d.lastChild.textContent = text;
+  log.appendChild(d); log.scrollTop = log.scrollHeight; return d;
+}
+document.querySelectorAll('.chip').forEach(c => c.onclick = () => { q.value = c.textContent; f.requestSubmit(); });
+$('clear').onclick = () => { setVoice(false); ctrl?.abort(); history = [];
+  log.innerHTML = '<div class="empty" id="empty"><h2>YENİ OTURUM</h2>Hafıza temizlendi.</div>'; logLine('Oturum sıfırlandı'); };
+q.addEventListener('input', () => { q.style.height = 'auto'; q.style.height = q.scrollHeight + 'px'; });
+q.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); f.requestSubmit(); } });
+
+/* sesli mod: konuşma tarayıcıda, düşünme kartta */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+function speak(t) {
+  t = t.replace(/[*_#`>]/g, '').trim(); if (!t) return;
+  const u = new SpeechSynthesisUtterance(t); u.lang = 'tr-TR';
+  const v = speechSynthesis.getVoices().find(v => v.lang.toLowerCase().startsWith('tr')); if (v) u.voice = v;
+  pending++; u.onend = u.onerror = () => { pending--; afterSpeech(); };
+  speechSynthesis.speak(u);
+}
+function speakChunk(c) {
+  if (!voice) return; sbuf += c;
+  const i = Math.max(sbuf.lastIndexOf('. '), sbuf.lastIndexOf('! '), sbuf.lastIndexOf('? '), sbuf.lastIndexOf('\n'));
+  if (i >= 0) { speak(sbuf.slice(0, i + 1)); sbuf = sbuf.slice(i + 1); }
+}
+function speakFlush() { if (voice && sbuf.trim()) speak(sbuf); sbuf = ''; afterSpeech(); }
+function afterSpeech() { if (voice && !streaming && pending === 0) setTimeout(listen, 300); }
+function listen() {
+  if (!voice || !SR || ctrl || pending > 0 || rec) return;
+  heard = false; rec = new SR(); rec.lang = 'tr-TR'; rec.interimResults = false;
+  rec.onresult = e => { heard = true; q.value = e.results[0][0].transcript; f.requestSubmit(); };
+  rec.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { setVoice(false); alert('Mikrofon izni verilmedi. Sayfayı localhost veya https üzerinden aç.'); } };
+  rec.onend = () => { rec = null; if (voice && !heard && !ctrl && pending === 0) setTimeout(listen, 300); };
+  try { rec.start(); } catch { rec = null; }
+}
+function setVoice(on) {
+  voice = on; mic.classList.toggle('on', on);
+  if (!on) { rec?.abort(); rec = null; speechSynthesis.cancel(); pending = 0; sbuf = ''; }
+  logLine('SES modu <b>' + (on ? 'AÇIK' : 'KAPALI') + '</b>');
+}
+mic.onclick = () => {
+  if (!SR) return alert('Bu tarayıcı konuşma tanımayı desteklemiyor. Chrome veya Edge kullan.');
+  setVoice(!voice); if (voice) listen();
+};
+
+/* gönder / akış */
+f.onsubmit = async e => {
+  e.preventDefault();
+  if (ctrl) { ctrl.abort(); return; }
+  const text = q.value.trim(); if (!text) return;
+  q.value = ''; q.style.height = 'auto';
+  const hist = history;  // 'Sıfırla' yeni dizi açar; yarım kalan yanıt eskisine yazılsın
+  hist.push({ role: 'user', content: text });
+  add('me', text, 'SEN');
+  const msg = add('bot', '', 'AI // ' + (modelSel.value || 'gemma3:1b').toUpperCase()), out = msg.lastChild; msg.classList.add('live');
+  let answer = '';
+  ctrl = new AbortController(); send.textContent = 'Durdur'; streaming = true; rec?.abort();
+  logLine('İSTEK → <b>' + esc(modelSel.value || 'gemma3:1b') + '</b>');
+  const t0 = performance.now();
+  try {
+    const r = await fetch('/api/chat', {
+      method: 'POST', signal: ctrl.signal, headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: modelSel.value || 'gemma3:1b', stream: true,
+        messages: [{ role: 'system', content: SYSTEM }, ...hist.slice(-12)] })
+    });
+    if (!r.ok) throw new Error((await r.json()).error || r.statusText);
+    const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '', tokens = 0;
+    for (;;) {
+      const { done, value } = await rd.read(); if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i; while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (!line) continue;
+        const j = JSON.parse(line);
+        if (j.error) throw new Error(j.error);
+        if (j.message?.content) { answer += j.message.content; tokens++; speakChunk(j.message.content); out.textContent = answer; log.scrollTop = log.scrollHeight; }
+      }
+    }
+    hist.push({ role: 'assistant', content: answer });
+    lastSpeed = tokens / ((performance.now() - t0) / 1000);
+    $('kvSpeed').textContent = lastSpeed.toFixed(1) + ' t/sn';
+    const s = document.createElement('div'); s.className = 'stat';
+    s.textContent = `${tokens} TOKEN · ${lastSpeed.toFixed(1)} T/SN · ${((performance.now() - t0) / 1000).toFixed(1)} SN`; log.appendChild(s);
+    logLine('YANIT <b>' + tokens + ' token</b>');
+  } catch (err) {
+    if (err.name === 'AbortError') { if (answer) hist.push({ role: 'assistant', content: answer }); else hist.pop(); out.textContent = (answer || '') + ' ⏹'; logLine('AKIŞ durduruldu'); }
+    else { msg.classList.add('err'); msg.firstChild.textContent = 'HATA'; out.textContent = err.message; hist.pop(); logLine('HATA: ' + esc(err.message)); }
+  } finally { msg.classList.remove('live'); ctrl = null; streaming = false; send.textContent = 'Gönder'; q.focus(); speakFlush(); }
+};
+</script>
+
+<script>
+/* ================= 3D DÜNYA ================= */
+(function () {
+  if (!window.THREE) { logLine('3D motor yüklenemedi'); return; }
+  const T = THREE, DEG = Math.PI / 180, reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const canvas = $('gl');
+  const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  let low = false, PR = Math.min(devicePixelRatio, 2);
+  renderer.setPixelRatio(PR); renderer.setClearColor(0x04050b, 1);
+  const scene = new T.Scene();
+  const camera = new T.PerspectiveCamera(45, 1, .1, 100); camera.position.set(0, .9, 5);
+  const CAMD = Math.hypot(.9, 5);
+  const stage = new T.Group(); scene.add(stage);
+  const globe = new T.Group(); stage.add(globe);
+
+  const COL = { idle:new T.Color(0x00f0ff), thinking:new T.Color(0xff2bd6), listening:new T.Color(0xfcee0a), speaking:new T.Color(0x39ff9c) };
+  const cur = new T.Color(0x00f0ff);
+  const ll = (lat, lon, r = 1) => { const p = (90 - lat) * DEG, t = (lon + 180) * DEG;
+    return new T.Vector3(-r * Math.sin(p) * Math.cos(t), r * Math.cos(p), r * Math.sin(p) * Math.sin(t)); };
+  function dotTex() { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+    const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.35, 'rgba(255,255,255,.65)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new T.CanvasTexture(c); }
+  const DOT = dotTex();
+
+  /* çekirdek küre + enlem/boylam ızgarası */
+  globe.add(new T.Mesh(new T.SphereGeometry(.985, 56, 40), new T.MeshBasicMaterial({ color: 0x03101a })));
+  const gl_ = [];
+  for (let lat = -60; lat <= 60; lat += 30) { let pv = null; for (let lon = -180; lon <= 180; lon += 6) { const p = ll(lat, lon, 1.003); if (pv) gl_.push(pv, p); pv = p; } }
+  for (let lon = -180; lon < 180; lon += 30) { let pv = null; for (let lat = -90; lat <= 90; lat += 6) { const p = ll(lat, lon, 1.003); if (pv) gl_.push(pv, p); pv = p; } }
+  const wireMat = new T.LineBasicMaterial({ color: 0x00f0ff, transparent: true, opacity: .09 });
+  globe.add(new T.LineSegments(new T.BufferGeometry().setFromPoints(gl_), wireMat));
+
+  /* kıtalar: nokta matrisi (harita maskesinden) */
+  const landMat = new T.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+    uniforms: { uT: { value: 0 }, uC: { value: cur.clone() }, uPR: { value: PR }, uK: { value: 1 }, uSize: { value: 2.6 } },
+    vertexShader: `uniform float uT,uPR,uSize,uK; attribute float aS; varying float vB; varying float vS;
+      void main(){ vec4 mv=modelViewMatrix*vec4(position,1.);
+        float a=atan(position.x,position.z); float d=abs(mod(a-uT*.9+3.14159,6.28318)-3.14159);
+        float boost=smoothstep(.5,0.,d)*uK; vB=boost; vS=aS;
+        gl_PointSize=uSize*uPR*(1.+boost*1.3)*(.8+aS*.5); gl_Position=projectionMatrix*mv; }`,
+    fragmentShader: `uniform vec3 uC; varying float vB; varying float vS;
+      void main(){ float r=length(gl_PointCoord-.5); if(r>.5) discard; float a=smoothstep(.5,.12,r);
+        vec3 col=mix(uC*(.55+vS*.45),vec3(1.,.9,1.),vB*.6); gl_FragColor=vec4(col,a*(.6+vB*.4)); }`
+  });
+  function buildLand(mask) {
+    const pos = [], seed = [], step = 1.15;
+    for (let lat = -84; lat <= 84; lat += step) {
+      const ls = step / Math.max(Math.cos(lat * DEG), .08);
+      for (let lon = -180; lon < 180; lon += ls) {
+        if (mask) { const px = Math.min(mask.W - 1, ((lon + 180) / 360 * mask.W) | 0), py = Math.min(mask.H - 1, ((90 - lat) / 180 * mask.H) | 0);
+          if (mask.d[(py * mask.W + px) * 4] >= 110) continue; }
+        const p = ll(lat, lon, 1.0); pos.push(p.x, p.y, p.z); seed.push(Math.random());
+      }
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('aS', new T.Float32BufferAttribute(seed, 1));
+    globe.add(new T.Points(g, landMat)); logLine('HARİTA <b>' + (pos.length / 3) + ' nokta</b>');
+  }
+  const img = new Image();
+  img.onload = () => { const W = 720, H = 360, c = document.createElement('canvas'); c.width = W; c.height = H;
+    const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0, W, H); buildLand({ W, H, d: x.getImageData(0, 0, W, H).data }); };
+  img.onerror = () => buildLand(null);
+  img.src = '/earth.jpg';
+
+  /* atmosfer parlaması */
+  const atmMat = new T.ShaderMaterial({ transparent: true, side: T.BackSide, blending: T.AdditiveBlending, depthWrite: false,
+    uniforms: { uC: { value: cur.clone() } },
+    vertexShader: `varying vec3 vN; void main(){ vN=normalize(normalMatrix*normal); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+    fragmentShader: `uniform vec3 uC; varying vec3 vN; void main(){ float d=-dot(vN,vec3(0.,0.,1.)); float i=pow(clamp(d/.42,0.,1.),3.); gl_FragColor=vec4(uC,i*.5); }` });
+  const atm = new T.Mesh(new T.SphereGeometry(1.1, 64, 48), atmMat); stage.add(atm);
+
+  /* şehir düğümleri, ışın, nabız halkaları */
+  const labelsEl = $('labels'), nodes = [];
+  const hex = c => c.h ? 0xfcee0a : c.p ? 0xff2bd6 : 0x00f0ff;
+  CITIES.forEach((c, i) => {
+    const p = ll(c.lat, c.lon, 1.004), n = p.clone().normalize(), col = hex(c);
+    const m = new T.Mesh(new T.SphereGeometry(.014, 10, 10), new T.MeshBasicMaterial({ color: col })); m.position.copy(p); globe.add(m);
+    const ring = new T.Mesh(new T.RingGeometry(.02, .027, 32), new T.MeshBasicMaterial({ color: col, transparent: true, opacity: .8, side: T.DoubleSide, depthWrite: false, blending: T.AdditiveBlending }));
+    ring.position.copy(p); ring.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), n); globe.add(ring);
+    globe.add(new T.Line(new T.BufferGeometry().setFromPoints([p, n.clone().multiplyScalar(1.07)]), new T.LineBasicMaterial({ color: col, transparent: true, opacity: .7 })));
+    const el = document.createElement('div'); el.className = 'lbl' + (c.h ? ' h' : c.p ? ' p' : ''); el.innerHTML = `<span>${c.n} · ${c.c}</span>`; labelsEl.appendChild(el);
+    nodes.push({ p, ring, el, i });
+  });
+
+  /* veri yayları + paketler */
+  const arcs = [], home = CITIES[0];
+  CITIES.slice(1).forEach(c => {
+    const a = ll(home.lat, home.lon, 1.004), b = ll(c.lat, c.lon, 1.004), ang = a.angleTo(b);
+    const mid = a.clone().add(b).normalize().multiplyScalar(1.12 + ang * .3);
+    const curve = new T.QuadraticBezierCurve3(a, mid, b);
+    const mat = new T.LineBasicMaterial({ color: c.p ? 0xff2bd6 : 0x00f0ff, transparent: true, opacity: .32, blending: T.AdditiveBlending, depthWrite: false });
+    globe.add(new T.Line(new T.BufferGeometry().setFromPoints(curve.getPoints(64)), mat)); arcs.push({ curve, mat, p: c.p });
+  });
+  const NP = 44, packets = [], pArr = new Float32Array(NP * 3);
+  for (let i = 0; i < NP; i++) packets.push({ a: (Math.random() * arcs.length) | 0, t: Math.random(), s: .12 + Math.random() * .16, dir: Math.random() < .6 ? 1 : -1 });
+  const pGeo = new T.BufferGeometry(); pGeo.setAttribute('position', new T.BufferAttribute(pArr, 3));
+  const pMat = new T.PointsMaterial({ map: DOT, size: .09, color: 0xfcee0a, transparent: true, depthWrite: false, blending: T.AdditiveBlending });
+  const pts = new T.Points(pGeo, pMat); pts.frustumCulled = false; globe.add(pts);
+
+  /* HUD halkası, yörüngeler, uydular */
+  const tp = [];
+  for (let i = 0; i < 180; i++) { const a = i / 180 * Math.PI * 2, r1 = 1.42, r2 = i % 10 === 0 ? 1.52 : i % 5 === 0 ? 1.48 : 1.45;
+    tp.push(new T.Vector3(Math.cos(a) * r1, Math.sin(a) * r1, 0), new T.Vector3(Math.cos(a) * r2, Math.sin(a) * r2, 0)); }
+  const tickMat = new T.LineBasicMaterial({ color: 0x00f0ff, transparent: true, opacity: .55 });
+  const ticks = new T.LineSegments(new T.BufferGeometry().setFromPoints(tp), tickMat); stage.add(ticks);
+  const loop = r => { const p = []; for (let i = 0; i <= 128; i++) { const a = i / 128 * Math.PI * 2; p.push(new T.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r)); } return new T.BufferGeometry().setFromPoints(p); };
+  const orbMat = new T.LineBasicMaterial({ color: 0x00f0ff, transparent: true, opacity: .22 });
+  const orb1 = new T.Line(loop(1.3), orbMat); orb1.rotation.set(.5, 0, .35); stage.add(orb1);
+  const orb2 = new T.Line(loop(1.62), new T.LineBasicMaterial({ color: 0xff2bd6, transparent: true, opacity: .2 })); orb2.rotation.set(-.4, 0, -.6); stage.add(orb2);
+  const mkSat = (parent, col) => { const s = new T.Mesh(new T.SphereGeometry(.022, 10, 10), new T.MeshBasicMaterial({ color: col })); parent.add(s); return s; };
+  const sat1 = mkSat(orb1, 0x00f0ff), sat2 = mkSat(orb2, 0xff2bd6);
+
+  /* sentetik ızgara zemin */
+  const floor = new T.Mesh(new T.PlaneGeometry(14, 14), new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide,
+    uniforms: { uT: { value: 0 }, uC: { value: new T.Color(0xff2bd6) } },
+    vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+    fragmentShader: `varying vec2 vUv; uniform float uT; uniform vec3 uC;
+      void main(){ vec2 p=(vUv-.5)*14.; p.y+=uT*.4; vec2 g=abs(fract(p-.5)-.5)/fwidth(p); float l=1.-min(min(g.x,g.y),1.);
+        float d=length(vUv-.5)*2.; gl_FragColor=vec4(uC,l*smoothstep(1.,.1,d)*.5); }` }));
+  floor.rotation.x = -Math.PI / 2; floor.position.y = -1.42; stage.add(floor);
+
+  /* yıldızlar */
+  const SN = 900, sp = new Float32Array(SN * 3), sc = new Float32Array(SN * 3), pal = [new T.Color(0xffffff), new T.Color(0x00f0ff), new T.Color(0xff2bd6)];
+  for (let i = 0; i < SN; i++) { const r = 18 + Math.random() * 22, a = Math.random() * 6.283, b = Math.acos(2 * Math.random() - 1);
+    sp.set([r * Math.sin(b) * Math.cos(a), r * Math.cos(b), r * Math.sin(b) * Math.sin(a)], i * 3);
+    const c = pal[Math.random() < .7 ? 0 : Math.random() < .5 ? 1 : 2]; sc.set([c.r, c.g, c.b], i * 3); }
+  const sg = new T.BufferGeometry(); sg.setAttribute('position', new T.BufferAttribute(sp, 3)); sg.setAttribute('color', new T.BufferAttribute(sc, 3));
+  const stars = new T.Points(sg, new T.PointsMaterial({ size: 2 * PR, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: .6, depthWrite: false }));
+  scene.add(stars);
+
+  /* yerleşim: küre boş alanın ortasına oturur */
+  let W = 1, H = 1, pxR = 300;
+  function layout() {
+    W = innerWidth; H = innerHeight; renderer.setSize(W, H, false); camera.aspect = W / H; camera.updateProjectionMatrix();
+    const wide = W > 900, topB = document.querySelector('.top').getBoundingClientRect().bottom;
+    let cx = W / 2, cy = H * .45;
+    if (wide) { const L = document.querySelector('.side').getBoundingClientRect().right, R = document.querySelector('.chat').getBoundingClientRect().left, B = H - 14;
+      cx = (L + R) / 2; cy = (topB + B) / 2 - 6; pxR = Math.max(90, Math.min(R - L, B - topB) * .36); }
+    else pxR = Math.min(W, H) * .3;
+    const ppu = H / (2 * Math.tan(camera.fov * DEG / 2) * CAMD), s = pxR / ppu;
+    stage.scale.setScalar(s); stage.position.set((cx - W / 2) / ppu, -(cy - H / 2) / ppu, 0);
+    landMat.uniforms.uSize.value = pxR * .0078; pMat.size = .09 * s;
+  }
+  addEventListener('resize', layout); layout();
+  new ResizeObserver(layout).observe(document.querySelector('.chat'));
+
+  /* etkileşim: sürükle-döndür, fare paralaksı */
+  let rotY = -.4, rotX = .3, vy = 0, dragging = false, lx = 0, ly = 0, idleT = 0, focus = null, focusUntil = 0, mx = 0, my = 0, t = 0, active = -1;
+  const wrap = a => { a = (a + Math.PI) % (2 * Math.PI); if (a < 0) a += 2 * Math.PI; return a - Math.PI; };
+  canvas.addEventListener('pointerdown', e => { dragging = true; lx = e.clientX; ly = e.clientY; focus = null; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener('pointermove', e => { if (!dragging) return; const dx = e.clientX - lx, dy = e.clientY - ly; lx = e.clientX; ly = e.clientY;
+    rotY += dx * .006; rotX = Math.max(-1.1, Math.min(1.1, rotX + dy * .004)); vy = Math.max(-3, Math.min(3, dx * .35)); idleT = 0; });
+  const up = () => { dragging = false; }; canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
+  addEventListener('pointermove', e => { mx = e.clientX / W - .5; my = e.clientY / H - .5; });
+  window.focusCityOnGlobe = i => { const c = CITIES[i]; focus = { y: -(c.lon + 90) * DEG, x: c.lat * DEG * .6 }; focusUntil = t + 5; idleT = 0; active = i;
+    document.querySelectorAll('.nodes li').forEach(li => li.classList.toggle('on', +li.dataset.i === i)); };
+
+  /* FX kalitesi */
+  $('fx').onclick = () => { low = !low; $('fx').textContent = 'FX: ' + (low ? 'DÜŞÜK' : 'YÜKSEK'); PR = low ? 1 : Math.min(devicePixelRatio, 2);
+    renderer.setPixelRatio(PR); landMat.uniforms.uPR.value = PR; stars.visible = !low; atm.visible = !low; floor.visible = !low; layout(); logLine('FX <b>' + (low ? 'DÜŞÜK' : 'YÜKSEK') + '</b>'); };
+
+  /* ana döngü */
+  const v = new T.Vector3(), wp = new T.Vector3(), nrm = new T.Vector3(), cd = new T.Vector3();
+  let last = performance.now();
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min(.05, (now - last) / 1000); last = now; t += dt;
+    const st = getState(), fast = st === 'thinking';
+    cur.lerp(COL[st], Math.min(1, dt * 4));
+    landMat.uniforms.uT.value = t * (fast ? 2.2 : 1); landMat.uniforms.uC.value.copy(cur); landMat.uniforms.uK.value = low ? 0 : 1;
+    atmMat.uniforms.uC.value.copy(cur); tickMat.color.copy(cur); orbMat.color.copy(cur); wireMat.color.copy(cur); floor.material.uniforms.uT.value = t;
+
+    if (focus && t < focusUntil) { const k = Math.min(1, dt * 3); rotY += wrap(focus.y - rotY) * k; rotX += (focus.x - rotX) * k; }
+    else if (!dragging) { focus = null; idleT += dt; rotY += ((reduced ? .03 : fast ? .5 : .12) + vy) * dt; vy *= .94; if (idleT > 3) rotX += (.3 - rotX) * dt * .5; }
+    globe.rotation.set(rotX, rotY, 0);
+    ticks.rotation.z = -t * (fast ? .5 : .1); orb1.rotation.y += dt * .05; orb2.rotation.y -= dt * .04;
+    const sa = t * (fast ? 1.8 : .7); sat1.position.set(Math.cos(sa) * 1.3, 0, Math.sin(sa) * 1.3); sat2.position.set(Math.cos(-sa * .6) * 1.62, 0, Math.sin(-sa * .6) * 1.62);
+    stars.rotation.y += dt * .004;
+    camera.position.x += (mx * .6 - camera.position.x) * dt * 2; camera.position.y += (.9 - my * .4 - camera.position.y) * dt * 2; camera.lookAt(0, 0, 0);
+
+    /* paketler */
+    const sp2 = fast ? 3.4 : 1;
+    pMat.color.copy(fast ? COL.thinking : COL.listening);
+    for (let i = 0; i < NP; i++) { const p = packets[i]; p.t += dt * p.s * sp2;
+      if (p.t > 1) { p.t = 0; p.a = (Math.random() * arcs.length) | 0; p.dir = Math.random() < (fast ? .3 : .6) ? 1 : -1; }
+      const pt = arcs[p.a].curve.getPoint(p.dir > 0 ? p.t : 1 - p.t); pArr[i * 3] = pt.x; pArr[i * 3 + 1] = pt.y; pArr[i * 3 + 2] = pt.z; }
+    pGeo.attributes.position.needsUpdate = true;
+    arcs.forEach(a => a.mat.opacity += ((fast ? .75 : .32) - a.mat.opacity) * dt * 3);
+
+    /* düğüm nabzı + etiketler */
+    scene.updateMatrixWorld();
+    nodes.forEach(n => { const ph = (t * .6 + n.i * .31) % 1; n.ring.scale.setScalar(1 + ph * 1.8); n.ring.material.opacity = (1 - ph) * .8;
+      wp.copy(n.p); globe.localToWorld(wp); nrm.copy(wp).sub(stage.position).normalize(); cd.copy(camera.position).sub(wp).normalize();
+      const fc = nrm.dot(cd); v.copy(wp).project(camera);
+      n.el.style.transform = `translate(${(v.x * .5 + .5) * W}px,${(-v.y * .5 + .5) * H}px)`;
+      n.el.style.opacity = fc > .15 ? Math.min(1, (fc - .15) * 3) : 0; n.el.classList.toggle('on', n.i === active); });
+    renderer.render(scene, camera);
+  }
+  requestAnimationFrame(frame);
+  logLine('3D motor <b>hazır</b>');
+})();
+</script>
+</body>
+</html>
